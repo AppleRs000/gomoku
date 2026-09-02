@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>五目並べ - ふたり対戦</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif;background:linear-gradient(135deg,#f7f1e3,#e9d7b8);color:#332b22;display:flex;justify-content:center}
+.wrap{width:min(94vw,760px);padding:24px 12px 36px}.card{background:#fffaf0;border-radius:24px;padding:22px;box-shadow:0 14px 40px #0002}
+h1{text-align:center;margin:0 0 6px;font-size:clamp(28px,7vw,42px);letter-spacing:.08em}
+.sub{text-align:center;margin:0 0 18px;color:#75695d}
+.status{text-align:center;font-weight:700;font-size:20px;margin:10px 0 16px;min-height:30px}
+.board-wrap{display:flex;justify-content:center;overflow:auto;padding:4px}
+canvas{display:block;width:min(92vw,620px);height:auto;aspect-ratio:1/1;max-width:620px;background:#d9a95f;border:8px solid #8a5a2b;border-radius:8px;box-shadow:0 8px 18px #0003;touch-action:none}
+.controls{display:flex;justify-content:center;gap:10px;margin-top:18px;flex-wrap:wrap}
+button{border:0;border-radius:12px;padding:11px 18px;font-size:16px;font-weight:700;cursor:pointer;background:#6b4a2d;color:#fff}
+button:hover{filter:brightness(1.08)}.info{display:flex;justify-content:center;gap:18px;margin-top:15px;flex-wrap:wrap}
+.badge{padding:8px 13px;border-radius:999px;background:#eee4d4}.dot{display:inline-block;width:16px;height:16px;border-radius:50%;vertical-align:-2px;margin-right:6px;box-shadow:inset 0 1px 2px #fff8,0 1px 3px #0004}
+.black{background:#171717}.white{background:#fff;border:1px solid #aaa}
+.note{text-align:center;font-size:13px;color:#817568;margin:15px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap"><div class="card">
+<h1>五目並べ</h1><p class="sub">ふたりで遊ぶ・完全オフライン</p>
+<div id="status" class="status">黒の番です</div>
+<div class="board-wrap"><canvas id="board" width="620" height="620"></canvas></div>
+<div class="info">
+<div class="badge"><span class="dot black"></span>黒：先攻</div>
+<div class="badge"><span class="dot white"></span>白：後攻</div>
+</div>
+<div class="controls"><button id="reset">もう一度</button></div>
+<p class="note">盤面をタップ／クリックして石を置きます。五つ連続で並べたら勝ち！</p>
+</div></div>
+<script>
+const N=15, canvas=document.getElementById('board'), ctx=canvas.getContext('2d');
+const status=document.getElementById('status'), reset=document.getElementById('reset');
+let board, turn, gameOver;
+
+function init(){
+ board=Array.from({length:N},()=>Array(N).fill(0));
+ turn=1; gameOver=false; status.textContent='黒の番です'; draw();
+}
+function draw(){
+ ctx.clearRect(0,0,620,620);
+ const pad=22, gap=(620-pad*2)/(N-1);
+ ctx.fillStyle='#d9a95f'; ctx.fillRect(0,0,620,620);
+ ctx.strokeStyle='#70471f'; ctx.lineWidth=1;
+ for(let i=0;i<N;i++){
+   const p=pad+i*gap;
+   ctx.beginPath();ctx.moveTo(pad,p);ctx.lineTo(620-pad,p);ctx.stroke();
+   ctx.beginPath();ctx.moveTo(p,pad);ctx.lineTo(p,620-pad);ctx.stroke();
+ }
+ ctx.fillStyle='#503319';
+ [3,7,11].forEach(r=>[3,7,11].forEach(c=>{ctx.beginPath();ctx.arc(pad+c*gap,pad+r*gap,4.2,0,Math.PI*2);ctx.fill()}));
+ for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(board[r][c]) stone(r,c,board[r][c]);
+}
+function stone(r,c,v){
+ const x=22+c*((620-44)/(N-1)), y=22+r*((620-44)/(N-1)), rad=17.5;
+ const g=ctx.createRadialGradient(x-6,y-7,2,x,y,rad);
+ if(v===1){g.addColorStop(0,'#555');g.addColorStop(.25,'#222');g.addColorStop(1,'#050505')}
+ else{g.addColorStop(0,'#fff');g.addColorStop(.65,'#eee');g.addColorStop(1,'#aaa')}
+ ctx.beginPath();ctx.arc(x,y,rad,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();
+ ctx.strokeStyle=v===1?'#000':'#888';ctx.lineWidth=1;ctx.stroke();
+}
+function pos(e){
+ const rect=canvas.getBoundingClientRect();
+ const x=(e.clientX-rect.left)*(canvas.width/rect.width), y=(e.clientY-rect.top)*(canvas.height/rect.height);
+ const gap=(620-44)/(N-1);
+ return {c:Math.round((x-22)/gap),r:Math.round((y-22)/gap)};
+}
+canvas.addEventListener('pointerdown',e=>{
+ if(gameOver)return;
+ const {r,c}=pos(e); if(r<0||r>=N||c<0||c>=N||board[r][c])return;
+ board[r][c]=turn; draw();
+ if(checkWin(r,c,turn)){gameOver=true; status.textContent=(turn===1?'黒':'白')+'の勝ち！ 🎉'; return}
+ if(board.flat().every(Boolean)){gameOver=true;status.textContent='引き分け！';return}
+ turn=3-turn; status.textContent=(turn===1?'黒':'白')+'の番です';
+});
+function checkWin(r,c,v){
+ const dirs=[[1,0],[0,1],[1,1],[1,-1]];
+ for(const [dr,dc] of dirs){
+   let count=1;
+   for(let s=1;s<5;s++){let rr=r+dr*s,cc=c+dc*s;if(rr<0||rr>=N||cc<0||cc>=N||board[rr][cc]!==v)break;count++}
+   for(let s=1;s<5;s++){let rr=r-dr*s,cc=c-dc*s;if(rr<0||rr>=N||cc<0||cc>=N||board[rr][cc]!==v)break;count++}
+   if(count>=5)return true;
+ }
+ return false;
+}
+reset.addEventListener('click',init); init();
+</script>
+</body>
+</html>
